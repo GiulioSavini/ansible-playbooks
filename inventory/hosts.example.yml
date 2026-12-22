@@ -1,0 +1,8 @@
+---
+# Example inventory. Copy to hosts.yml and adjust.
+all:
+  children:
+    linux:
+      hosts:
+        web01.example.com:
+        db01.example.com:

@@ -1,0 +1,32 @@
+# {{ ansible_managed }}
+PidFile=/run/zabbix/zabbix_agent2.pid
+LogFile=/var/log/zabbix/zabbix_agent2.log
+LogFileSize=10
+Server={{ zabbix_agent2_server | join(",") }}
+{% if zabbix_agent2_server_active | length > 0 %}
+ServerActive={{ zabbix_agent2_server_active }}
+{% endif %}
+ListenPort={{ zabbix_agent2_listen_port }}
+{% if zabbix_agent2_hostname | length > 0 %}
+Hostname={{ zabbix_agent2_hostname }}
+{% else %}
+HostnameItem=system.hostname
+{% endif %}
+{% if zabbix_agent2_hostmetadata | length > 0 %}
+HostMetadata={{ zabbix_agent2_hostmetadata }}
+{% endif %}
+Timeout={{ zabbix_agent2_timeout }}
+{% if zabbix_agent2_tls_psk_identity | length > 0 and zabbix_agent2_tls_psk_value | length > 0 %}
+TLSConnect=psk
+TLSAccept=psk
+TLSPSKIdentity={{ zabbix_agent2_tls_psk_identity }}
+TLSPSKFile=/etc/zabbix/zabbix_agent2.psk
+{% endif %}
+{% if zabbix_agent2_allow_system_run | bool %}
+AllowKey=system.run[*]
+Plugins.SystemRun.LogRemoteCommands=1
+{% endif %}
+{% for line in zabbix_agent2_extra_config %}
+{{ line }}
+{% endfor %}
+Include=/etc/zabbix/zabbix_agent2.d/*.conf

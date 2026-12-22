@@ -1,0 +1,70 @@
+---
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: pip install ansible-core ansible-lint yamllint passlib
+      - name: Install collections
+        run: ansible-galaxy collection install -r requirements.yml
+      - name: yamllint
+        run: yamllint .
+      - name: ansible-lint (production profile)
+        run: ansible-lint
+      - name: Syntax check
+        run: |
+          for p in playbooks/*.yml; do
+            ansible-playbook --syntax-check -e target=localhost -i localhost, "$p"
+          done
+
+  converge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: pip install ansible-core passlib
+      - name: Install collections
+        run: ansible-galaxy collection install -r requirements.yml
+      - name: Converge
+        run: ansible-playbook tests/converge.yml
+      - name: Converge again, nothing may change
+        run: |
+          ansible-playbook tests/converge.yml | tee second.log
+          grep -E 'changed=0 .*failed=0' second.log
+      - name: Verify
+        run: ansible-playbook tests/verify.yml
+      - name: Rotate root password in check mode
+        run: |
+          ansible-playbook playbooks/rotate_root_password.yml -i localhost, -c local \
+            -e target=localhost -e rotate_root_password=0123456789abcdef-test --check
+      - name: Remove the account
+        run: ansible-playbook tests/remove.yml
+      - name: Account is gone
+        run: "! getent passwd ci-automation && [ ! -e /etc/sudoers.d/90-ci-automation ]"
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

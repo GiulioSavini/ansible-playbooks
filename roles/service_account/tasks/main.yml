@@ -1,0 +1,61 @@
+---
+- name: Check input
+  ansible.builtin.assert:
+    that:
+      - service_account_state in ['present', 'absent']
+      - service_account_name is match('^[a-z_][a-z0-9_-]*$')
+      - service_account_name != 'root'
+      - service_account_state == 'absent' or service_account_authorized_keys | length > 0
+    fail_msg: >-
+      service_account_state must be present or absent, the name must be a valid non-root login,
+      and service_account_authorized_keys is required when creating the account.
+    quiet: true
+
+- name: Refuse to remove the account Ansible is connected with
+  ansible.builtin.assert:
+    that: service_account_name != (ansible_user | default(''))
+    fail_msg: "Connect with a different user to remove {{ service_account_name }}."
+    quiet: true
+  when: service_account_state == 'absent'
+
+- name: Create the account
+  ansible.builtin.user:
+    name: "{{ service_account_name }}"
+    shell: "{{ service_account_shell }}"
+    create_home: true
+    state: present
+  when: service_account_state == 'present'
+
+- name: Install the SSH keys
+  ansible.posix.authorized_key:
+    user: "{{ service_account_name }}"
+    key: "{{ service_account_authorized_keys | join('\n') }}"
+    exclusive: true
+    state: present
+  when: service_account_state == 'present'
+
+# Validated with visudo so a typo can never lock sudo out.
+- name: Grant passwordless sudo
+  ansible.builtin.copy:
+    content: "{{ service_account_name }} ALL=(ALL) NOPASSWD:ALL\n"
+    dest: "/etc/sudoers.d/90-{{ service_account_name }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  when:
+    - service_account_state == 'present'
+    - service_account_sudo | bool
+
+- name: Remove the sudo grant
+  ansible.builtin.file:
+    path: "/etc/sudoers.d/90-{{ service_account_name }}"
+    state: absent
+  when: service_account_state == 'absent' or not service_account_sudo | bool
+
+- name: Remove the account and its home
+  ansible.builtin.user:
+    name: "{{ service_account_name }}"
+    state: absent
+    remove: true
+  when: service_account_state == 'absent'

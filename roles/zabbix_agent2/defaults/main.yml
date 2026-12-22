@@ -1,0 +1,33 @@
+---
+# Zabbix major.minor to install from repo.zabbix.com
+zabbix_agent2_version: "7.0"
+
+# Servers/proxies allowed to poll the agent (passive checks). Required.
+zabbix_agent2_server: []
+
+# Server/proxy the agent sends data to (active checks). Empty = active checks disabled.
+zabbix_agent2_server_active: ""
+
+# Host name. Empty = use the system hostname.
+zabbix_agent2_hostname: ""
+# Used by Zabbix autoregistration rules
+zabbix_agent2_hostmetadata: ""
+
+zabbix_agent2_listen_port: 10050
+zabbix_agent2_timeout: 30
+
+# system.run lets the server execute commands on the host: off by default
+zabbix_agent2_allow_system_run: false
+
+# Optional TLS with a pre-shared key. Both values must be set to enable it.
+zabbix_agent2_tls_psk_identity: ""
+zabbix_agent2_tls_psk_value: ""
+
+# Extra packages, e.g. zabbix-agent2-plugin-postgresql
+zabbix_agent2_extra_packages: []
+
+# Extra raw lines appended to zabbix_agent2.conf
+zabbix_agent2_extra_config: []
+
+# Open the agent port when firewalld is running
+zabbix_agent2_manage_firewalld: true

@@ -1,0 +1,188 @@
+---
+# Update the Komodo Periphery agent (container) to the latest image of the tag in use.
+# Run it after each Komodo Core upgrade to clear "Version Mismatch" on servers.
+#
+# Only the agent container is touched: stacks managed by Komodo are not recreated.
+# Hosts without a Periphery agent are skipped.
+# If the agent's compose file is gone, it is rebuilt from the running container
+# into /opt/komodo/komodo.yaml.
+#
+# Usage:  -e target=<group or host>   (default: all)
+#         -e batch=<n>                hosts updated at the same time (default 5)
+#         --check                     only report the current version, change nothing
+#
+# Roll back one host: docker tag <image>:rollback-<date> <image>:<tag> ; docker compose -f <file> up -d
+
+- name: Update Komodo Periphery
+  hosts: "{{ target | default('all') }}"
+  gather_facts: false
+  become: true
+  serial: "{{ batch | default(5) }}"
+  vars:
+    periphery_image_match: "komodo-periphery"
+
+  tasks:
+    - name: Find the Periphery agent container
+      ansible.builtin.shell: |
+        set -o pipefail
+        docker ps -a --format '{% raw %}{{.Names}} {{.Image}}{% endraw %}' \
+          | awk '$2 ~ /{{ periphery_image_match }}/ {print $1; exit}'
+      args:
+        executable: /bin/bash
+      register: agent_name
+      changed_when: false
+      check_mode: false
+
+    - name: Skip hosts without an agent
+      ansible.builtin.meta: end_host
+      when: agent_name.stdout | length == 0
+
+    - name: Read compose file, image and current version
+      ansible.builtin.shell: |
+        set -o pipefail
+        c={{ agent_name.stdout | quote }}
+        echo "file=$(docker inspect "$c" --format '{% raw %}{{index .Config.Labels "com.docker.compose.project.config_files"}}{% endraw %}')"
+        echo "image=$(docker inspect "$c" --format '{% raw %}{{.Config.Image}}{% endraw %}')"
+        echo "version=$(docker logs "$c" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -o 'Periphery version: v[0-9.]*' | tail -1 | awk '{print $3}')"
+      args:
+        executable: /bin/bash
+      register: agent_info
+      changed_when: false
+      check_mode: false
+
+    - name: Set the agent variables
+      ansible.builtin.set_fact:
+        agent_compose: "{{ agent_info.stdout | regex_search('file=(.*)', '\\1') | first }}"
+        agent_image: "{{ agent_info.stdout | regex_search('image=(.*)', '\\1') | first }}"
+        agent_version_before: "{{ agent_info.stdout | regex_search('version=(.*)', '\\1') | first }}"
+
+    - name: State before the update
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: {{ agent_name.stdout }} {{ agent_image }} version {{ agent_version_before | default('unknown', true) }} compose {{ agent_compose | default('MISSING', true) }}"
+
+    - name: Stop if the agent is not managed by a compose file
+      ansible.builtin.fail:
+        msg: "Agent was not started with docker compose: update it by hand."
+      when: agent_compose | length == 0
+
+    - name: Check the compose file still exists
+      ansible.builtin.stat:
+        path: "{{ agent_compose }}"
+      register: agent_compose_stat
+      check_mode: false
+
+    - name: Decide whether to rebuild the compose file
+      ansible.builtin.set_fact:
+        agent_compose_missing: "{{ (not agent_compose_stat.stat.exists) or (force_rebuild | default(false) | bool) }}"
+
+    # Compose file gone (e.g. created in /tmp): rebuild it from the running container
+    # in a stable path, with the same project name and volumes.
+    - name: Read the agent network and compose project
+      ansible.builtin.shell: |
+        c={{ agent_name.stdout | quote }}
+        echo "net=$(docker inspect "$c" --format '{% raw %}{{.HostConfig.NetworkMode}}{% endraw %}')"
+        echo "project=$(docker inspect "$c" --format '{% raw %}{{index .Config.Labels "com.docker.compose.project"}}{% endraw %}')"
+      register: agent_net
+      changed_when: false
+      check_mode: false
+      when: agent_compose_missing
+
+    - name: Stop if the agent without compose is not on the host network
+      ansible.builtin.fail:
+        msg: "Compose file {{ agent_compose }} not found and agent is not in host network mode: rebuild the compose file by hand."
+      when:
+        - agent_compose_missing
+        - "'net=host' not in agent_net.stdout"
+
+    # Variables already defined inside the image are not copied into the compose file.
+    - name: Rebuild the compose file from the running container
+      ansible.builtin.shell: |
+        set -o pipefail
+        docker inspect {{ agent_name.stdout | quote }} --format '{% raw %}services:
+          {{index .Config.Labels "com.docker.compose.service"}}:
+            container_name: {{slice .Name 1}}
+            image: {{.Config.Image}}
+            network_mode: host
+            init: true
+            restart: {{.HostConfig.RestartPolicy.Name}}
+            environment:
+        {{range .Config.Env}}{{$p := split . "_"}}{{if eq (index $p 0) "PERIPHERY"}}      - {{json .}}
+        {{end}}{{end}}    volumes:
+        {{range .Mounts}}      - {{if eq .Type "volume"}}{{.Name}}{{else}}{{.Source}}{{end}}:{{.Destination}}{{if not .RW}}:ro{{end}}
+        {{end}}volumes:
+        {{range .Mounts}}{{if eq .Type "volume"}}  {{.Name}}:
+            external: true
+        {{end}}{{end}}{% endraw %}' \
+        | grep -v -x -F -f <(docker inspect "$(docker inspect {{ agent_name.stdout | quote }} --format '{% raw %}{{.Image}}{% endraw %}')" --format '{% raw %}{{range .Config.Env}}      - {{json .}}{{println}}{{end}}{% endraw %}' | grep .) \
+        | sed 's/\$/$$/g'
+      args:
+        executable: /bin/bash
+      register: agent_rebuilt
+      changed_when: false
+      check_mode: false
+      when: agent_compose_missing
+
+    - name: Show the rebuilt compose file (variable values hidden)
+      ansible.builtin.debug:
+        msg: "{{ agent_rebuilt.stdout | regex_replace('(PERIPHERY_[A-Z_]+)=[^\\n\"]*', '\\1=***') }}"
+      when: agent_compose_missing
+
+    - name: Create the directory for the rebuilt compose file
+      ansible.builtin.file:
+        path: /opt/komodo
+        state: directory
+        mode: "0700"
+        owner: root
+        group: root
+      when: agent_compose_missing
+
+    - name: Write the rebuilt compose file to a stable path
+      ansible.builtin.copy:
+        content: "{{ agent_rebuilt.stdout }}\n"
+        dest: /opt/komodo/komodo.yaml
+        mode: "0600"
+        owner: root
+        group: root
+      when: agent_compose_missing
+
+    - name: Use the rebuilt compose file
+      ansible.builtin.set_fact:
+        agent_compose: /opt/komodo/komodo.yaml
+        agent_project_opt: "-p {{ agent_net.stdout | regex_search('project=(.*)', '\\1') | first | quote }}"
+      when: agent_compose_missing
+
+    - name: Save the compose file and current image for rollback
+      ansible.builtin.shell: |
+        set -e
+        cp -a {{ agent_compose | quote }} {{ agent_compose | quote }}.bak-{{ lookup('pipe', 'date +%Y%m%d') }}
+        docker tag {{ agent_image | quote }} {{ agent_image.split(':')[0] | quote }}:rollback-{{ lookup('pipe', 'date +%Y%m%d') }}
+      changed_when: false
+
+    - name: Pull the new image
+      ansible.builtin.command: docker compose {{ agent_project_opt | default('') }} -f {{ agent_compose | quote }} pull
+      register: pull_out
+      changed_when: "'Downloaded newer image' in (pull_out.stdout + pull_out.stderr) or 'Pull complete' in (pull_out.stdout + pull_out.stderr)"
+
+    - name: Recreate the agent container
+      ansible.builtin.command: docker compose {{ agent_project_opt | default('') }} -f {{ agent_compose | quote }} up -d
+      register: up_out
+      changed_when: "'Started' in (up_out.stdout + up_out.stderr) or 'Recreated' in (up_out.stdout + up_out.stderr)"
+
+    - name: Wait for startup and read the version
+      ansible.builtin.shell: |
+        set -o pipefail
+        c={{ agent_name.stdout | quote }}
+        [ "$(docker inspect "$c" --format '{% raw %}{{.State.Running}}{% endraw %}')" = "true" ] || exit 1
+        docker logs "$c" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -o 'Periphery version: v[0-9.]*' | tail -1 | awk '{print $3}' | grep .
+      args:
+        executable: /bin/bash
+      register: agent_version_after
+      retries: 6
+      delay: 5
+      until: agent_version_after.rc == 0
+      changed_when: false
+
+    - name: Result
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: Periphery {{ agent_version_before | default('?', true) }} -> {{ agent_version_after.stdout }}"
+      when: not ansible_check_mode

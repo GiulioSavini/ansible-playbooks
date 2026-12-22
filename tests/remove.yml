@@ -1,0 +1,11 @@
+---
+- name: Remove the account
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+  roles:
+    - role: service_account
+      vars:
+        service_account_name: ci-automation
+        service_account_state: absent

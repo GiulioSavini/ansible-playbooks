@@ -1,0 +1,12 @@
+---
+# present: create/update the account. absent: remove account, home and sudoers file.
+service_account_state: present
+service_account_name: ansible
+
+# Public SSH keys accepted for the account. Required when state is present.
+# Restrict them with options, e.g. 'from="192.0.2.10" ssh-ed25519 AAAA... comment'.
+service_account_authorized_keys: []
+
+# Passwordless sudo for the account
+service_account_sudo: true
+service_account_shell: /bin/bash

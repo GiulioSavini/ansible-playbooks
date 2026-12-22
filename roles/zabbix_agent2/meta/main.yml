@@ -1,0 +1,17 @@
+---
+galaxy_info:
+  author: Giulio Savini
+  description: Install and configure Zabbix Agent 2 on Linux from the official Zabbix repository
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions: ["8", "9"]
+    - name: Ubuntu
+      versions: [jammy, noble]
+    - name: Debian
+      versions: [bookworm]
+    - name: SLES
+      versions: ["15"]
+  galaxy_tags: [zabbix, monitoring]
+dependencies: []

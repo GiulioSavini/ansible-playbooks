@@ -1,0 +1,22 @@
+---
+- name: Install the Zabbix repository package  # noqa: command-instead-of-module
+  ansible.builtin.command:
+    cmd: "rpm -Uvh --nosignature {{ zabbix_agent2_repo_base }}/{{ zabbix_agent2_release_rpm }}"
+    creates: /etc/zypp/repos.d/zabbix.repo
+  vars:
+    zabbix_agent2_sles: "{{ ansible_facts['distribution_major_version'] }}"
+    zabbix_agent2_repo_base: "https://repo.zabbix.com/zabbix/{{ zabbix_agent2_version }}/sles/{{ zabbix_agent2_sles }}/x86_64"
+    zabbix_agent2_release_rpm: "zabbix-release-latest-{{ zabbix_agent2_version }}.sles{{ zabbix_agent2_sles }}.noarch.rpm"
+
+- name: Check if zabbix-agent2 is installed  # noqa: command-instead-of-module
+  ansible.builtin.command: rpm -q zabbix-agent2
+  register: zabbix_agent2_rpm
+  changed_when: false
+  failed_when: false
+
+- name: Install zabbix-agent2  # noqa: command-instead-of-module
+  ansible.builtin.command: >-
+    zypper --gpg-auto-import-keys --non-interactive install
+    {{ (['zabbix-agent2'] + zabbix_agent2_extra_packages) | join(' ') }}
+  changed_when: true
+  when: zabbix_agent2_rpm.rc != 0

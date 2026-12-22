@@ -1,0 +1,12 @@
+---
+# Install and configure Zabbix Agent 2.
+#
+#   ansible-playbook playbooks/zabbix_agent2.yml -e target=linux \
+#     -e '{"zabbix_agent2_server": ["192.0.2.10"]}' -e zabbix_agent2_server_active=192.0.2.10
+#
+# --check shows what would change. All variables are in roles/zabbix_agent2/defaults/main.yml.
+- name: Zabbix Agent 2
+  hosts: "{{ target | default('none') }}"
+  become: true
+  roles:
+    - zabbix_agent2

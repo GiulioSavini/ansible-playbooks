@@ -1,0 +1,41 @@
+---
+- name: Verify
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Read agent config
+      ansible.builtin.slurp:
+        src: /etc/zabbix/zabbix_agent2.conf
+      register: verify_conf
+
+    - name: Check agent config
+      ansible.builtin.assert:
+        that:
+          - "'Server=192.0.2.10' in (verify_conf.content | b64decode)"
+          - "'ServerActive=192.0.2.10' in (verify_conf.content | b64decode)"
+          - "'HostMetadata=ci' in (verify_conf.content | b64decode)"
+          - "'AllowKey=system.run' not in (verify_conf.content | b64decode)"
+        quiet: true
+
+    - name: Check agent is running
+      ansible.builtin.service_facts:
+
+    - name: Assert agent is running
+      ansible.builtin.assert:
+        that: ansible_facts.services['zabbix-agent2.service'].state == 'running'
+        quiet: true
+
+    - name: Read sudoers drop-in
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/90-ci-automation
+      register: verify_sudoers
+
+    - name: Check the account
+      ansible.builtin.assert:
+        that:
+          - verify_sudoers.stat.exists
+          - verify_sudoers.stat.mode == '0440'
+          - lookup('ansible.builtin.pipe', 'getent passwd ci-automation') | length > 0
+        quiet: true

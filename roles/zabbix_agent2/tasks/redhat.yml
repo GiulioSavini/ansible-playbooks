@@ -1,0 +1,47 @@
+---
+- name: Refuse EL older than 8
+  ansible.builtin.fail:
+    msg: "{{ inventory_hostname }}: EL {{ ansible_facts['distribution_major_version'] }} is not supported (EL 8 or newer)."
+  when: ansible_facts['distribution_major_version'] | int < 8
+
+# The rhel/<major> repo of Zabbix also serves CentOS, Oracle, Rocky and Alma.
+# rpm -Uvh with "creates" is idempotent and does not need the GPG key imported first.
+- name: Install the Zabbix repository package  # noqa: command-instead-of-module
+  ansible.builtin.command:
+    cmd: "rpm -Uvh {{ zabbix_agent2_repo_base }}/{{ zabbix_agent2_release_rpm }}"
+    creates: /etc/yum.repos.d/zabbix.repo
+  vars:
+    zabbix_agent2_el: "{{ ansible_facts['distribution_major_version'] }}"
+    zabbix_agent2_repo_base: "https://repo.zabbix.com/zabbix/{{ zabbix_agent2_version }}/rhel/{{ zabbix_agent2_el }}/x86_64"
+    zabbix_agent2_release_rpm: "zabbix-release-latest-{{ zabbix_agent2_version }}.el{{ zabbix_agent2_el }}.noarch.rpm"
+
+# EPEL ships older zabbix packages that conflict with the official ones.
+- name: Check for EPEL
+  ansible.builtin.stat:
+    path: /etc/yum.repos.d/epel.repo
+  register: zabbix_agent2_epel
+
+- name: Exclude zabbix packages from EPEL
+  ansible.builtin.lineinfile:
+    path: /etc/yum.repos.d/epel.repo
+    regexp: '^excludepkgs='
+    line: excludepkgs=zabbix*
+    insertafter: '^\[epel\]'
+    firstmatch: true
+  when: zabbix_agent2_epel.stat.exists
+
+# Broken third-party repos on a host must not block the install: if dnf fails,
+# retry with the Zabbix repos only.
+- name: Install zabbix-agent2
+  block:
+    - name: Install zabbix-agent2 from all repos
+      ansible.builtin.dnf:
+        name: "{{ ['zabbix-agent2'] + zabbix_agent2_extra_packages }}"
+        state: present
+  rescue:
+    - name: Install zabbix-agent2 from the Zabbix repos only
+      ansible.builtin.dnf:
+        name: "{{ ['zabbix-agent2'] + zabbix_agent2_extra_packages }}"
+        state: present
+        disablerepo: "*"
+        enablerepo: "zabbix*"

@@ -1,0 +1,21 @@
+---
+# Debian uses the major version in the release package name (12), Ubuntu the full one (24.04).
+- name: Install the Zabbix repository package
+  ansible.builtin.apt:
+    deb: "{{ zabbix_agent2_repo_base }}/{{ zabbix_agent2_deb }}"
+  vars:
+    zabbix_agent2_distro: "{{ ansible_facts['distribution'] | lower }}"
+    zabbix_agent2_release: >-
+      {{ ansible_facts['distribution_version'] if ansible_facts['distribution'] == 'Ubuntu'
+      else ansible_facts['distribution_major_version'] }}
+    zabbix_agent2_repo_base: >-
+      https://repo.zabbix.com/zabbix/{{ zabbix_agent2_version }}/{{ zabbix_agent2_distro }}/pool/main/z/zabbix-release
+    zabbix_agent2_deb: >-
+      zabbix-release_latest_{{ zabbix_agent2_version }}+{{ zabbix_agent2_distro }}{{ zabbix_agent2_release }}_all.deb
+
+- name: Install zabbix-agent2
+  ansible.builtin.apt:
+    name: "{{ ['zabbix-agent2'] + zabbix_agent2_extra_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600

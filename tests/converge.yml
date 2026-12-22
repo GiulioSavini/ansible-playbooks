@@ -1,0 +1,17 @@
+---
+# Applied by CI on the runner itself (connection local). Run twice: the second run must change nothing.
+- name: Converge
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    zabbix_agent2_server: ["192.0.2.10"]
+    zabbix_agent2_server_active: "192.0.2.10"
+    zabbix_agent2_hostmetadata: ci
+    zabbix_agent2_manage_firewalld: false
+    service_account_name: ci-automation
+    service_account_authorized_keys:
+      - 'from="192.0.2.10" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKaHOzGG6AjH0MN1kZS8j8Tn5 ci'
+  roles:
+    - service_account
+    - zabbix_agent2
