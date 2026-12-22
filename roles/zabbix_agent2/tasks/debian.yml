@@ -1,12 +1,13 @@
 ---
 # Debian uses the major version in the release package name (12), Ubuntu the full one (24.04).
-- name: Install the Zabbix repository package
-  ansible.builtin.apt:
-    deb: "{{ zabbix_agent2_repo_base }}/{{ zabbix_agent2_deb }}"
-  register: zabbix_agent2_repo_pkg
-  retries: 3
-  delay: 10
-  until: zabbix_agent2_repo_pkg is succeeded
+# repo.zabbix.com can be slow to answer, so download with a long timeout and retries
+# instead of letting apt fetch the URL with its short default.
+- name: Download the Zabbix repository package
+  ansible.builtin.get_url:
+    url: "{{ zabbix_agent2_repo_base }}/{{ zabbix_agent2_deb }}"
+    dest: "/var/cache/{{ zabbix_agent2_deb }}"
+    mode: "0644"
+    timeout: 180
   vars:
     zabbix_agent2_distro: "{{ ansible_facts['distribution'] | lower }}"
     zabbix_agent2_release: >-
@@ -16,6 +17,14 @@
       https://repo.zabbix.com/zabbix/{{ zabbix_agent2_version }}/{{ zabbix_agent2_distro }}/pool/main/z/zabbix-release
     zabbix_agent2_deb: >-
       zabbix-release_latest_{{ zabbix_agent2_version }}+{{ zabbix_agent2_distro }}{{ zabbix_agent2_release }}_all.deb
+  register: zabbix_agent2_repo_pkg
+  retries: 3
+  delay: 10
+  until: zabbix_agent2_repo_pkg is succeeded
+
+- name: Install the Zabbix repository package
+  ansible.builtin.apt:
+    deb: "{{ zabbix_agent2_repo_pkg.dest }}"
 
 - name: Install zabbix-agent2
   ansible.builtin.apt:
