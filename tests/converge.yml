@@ -12,6 +12,18 @@
     service_account_name: ci-automation
     service_account_authorized_keys:
       - 'from="192.0.2.10" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKaHOzGG6AjH0MN1kZS8j8Tn5 ci'
+  pre_tasks:
+    # A real host runs sshd; the runner may not, and sshd -t needs its runtime directory.
+    - name: Make sure sshd is installed and running
+      ansible.builtin.apt:
+        name: openssh-server
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+    - name: Start sshd
+      ansible.builtin.service:
+        name: ssh
+        state: started
   roles:
     - service_account
     - zabbix_agent2
