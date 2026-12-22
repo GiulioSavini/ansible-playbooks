@@ -39,3 +39,17 @@
           - verify_sudoers.stat.mode == '0440'
           - lookup('ansible.builtin.pipe', 'getent passwd ci-automation') | length > 0
         quiet: true
+
+    - name: Read sshd effective configuration
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: verify_sshd
+      changed_when: false
+
+    - name: Check sshd hardening
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication no' in verify_sshd.stdout"
+          - "'permitrootlogin without-password' in verify_sshd.stdout"
+          - "'x11forwarding no' in verify_sshd.stdout"
+          - "'maxauthtries 4' in verify_sshd.stdout"
+        quiet: true

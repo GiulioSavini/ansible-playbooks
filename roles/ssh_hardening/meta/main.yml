@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: Giulio Savini
+  description: Harden sshd with a validated drop-in file
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: GenericLinux
+      versions: [all]
+  galaxy_tags: [ssh, security, hardening]
+dependencies: []

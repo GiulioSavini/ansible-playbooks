@@ -15,3 +15,4 @@
   roles:
     - service_account
     - zabbix_agent2
+    - ssh_hardening

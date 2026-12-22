@@ -1,0 +1,13 @@
+---
+# Harden sshd on Linux hosts with a drop-in file validated by sshd -t.
+#
+#   ansible-playbook playbooks/ssh_hardening.yml -e target=web --check --diff
+#   ansible-playbook playbooks/ssh_hardening.yml -e target=web
+#
+# Password login is turned off by default. The play stops if no authorized_keys file exists.
+# Without target nothing runs. Always limit the first run and keep a second session open.
+- name: Harden sshd
+  hosts: "{{ target | default('none') }}"
+  become: true
+  roles:
+    - ssh_hardening

@@ -9,6 +9,7 @@ everything is a variable with a safe default, and nothing runs unless you name a
 |---|---|---|
 | Role `zabbix_agent2` | `roles/zabbix_agent2` | Installs Zabbix Agent 2 from the official repo (EL 8/9, Debian, Ubuntu, SLES 15), writes the config, optional PSK, opens firewalld |
 | Role `service_account` | `roles/service_account` | Creates or removes an automation account with SSH keys and validated passwordless sudo |
+| Role `ssh_hardening` | `roles/ssh_hardening` | Hardens sshd with a validated drop-in (no password login, no X11, limited auth tries); refuses to lock you out when no key exists |
 | Playbook `rotate_root_password` | `playbooks/` | Rotates root with a per-host salted SHA-512 hash, backs up `/etc/shadow`, skips locked root |
 | Playbook `komodo_periphery_update` | `playbooks/` | Updates the Komodo Periphery container, rebuilds a lost compose file, supports rollback |
 
@@ -46,7 +47,7 @@ Variables are documented in `roles/*/defaults/main.yml` and at the top of each p
 ## Testing
 
 CI runs `yamllint`, `ansible-lint` (production profile) and a syntax check on every playbook.
-It then applies `service_account` and `zabbix_agent2` to the runner itself (Ubuntu), applies
+It then applies `service_account`, `zabbix_agent2` and `ssh_hardening` to the runner itself (Ubuntu), applies
 them a second time and fails if anything changes, verifies the result, and removes the account.
 The EL and SLES paths are not exercised in CI.
 

@@ -1,0 +1,16 @@
+---
+# Settings written to /etc/ssh/sshd_config.d/00-hardening.conf.
+ssh_hardening_permit_root_login: prohibit-password
+ssh_hardening_password_authentication: false
+ssh_hardening_x11_forwarding: false
+ssh_hardening_max_auth_tries: 4
+ssh_hardening_login_grace_time: 30
+ssh_hardening_client_alive_interval: 300
+ssh_hardening_client_alive_count_max: 2
+
+# Extra sshd_config lines, one per item, for example "AllowGroups ssh-users".
+ssh_hardening_extra: []
+
+# With password login off, at least one account must hold an authorized key.
+# Set to true only if keys are managed in another way (for example a CA).
+ssh_hardening_skip_key_check: false

@@ -1,0 +1,52 @@
+---
+- name: Check input
+  ansible.builtin.assert:
+    that:
+      - ssh_hardening_permit_root_login in ['yes', 'no', 'prohibit-password', 'forced-commands-only']
+      - ssh_hardening_max_auth_tries | int > 0
+    fail_msg: ssh_hardening_permit_root_login must be yes, no, prohibit-password or forced-commands-only.
+    quiet: true
+
+- name: Read the main sshd configuration
+  ansible.builtin.slurp:
+    src: /etc/ssh/sshd_config
+  register: ssh_hardening_main
+
+# Without the Include line the drop-in would be ignored and the play would report a false success.
+- name: Check that sshd reads the drop-in directory
+  ansible.builtin.assert:
+    that: ssh_hardening_main.content | b64decode is search('(?m)^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf')
+    fail_msg: /etc/ssh/sshd_config has no "Include /etc/ssh/sshd_config.d/*.conf" line, so the drop-in would be ignored.
+    quiet: true
+
+# Turning off passwords on a host where nobody has a key would lock everyone out.
+- name: Find authorized_keys files
+  ansible.builtin.find:
+    paths: ["/root/.ssh", "/home"]
+    patterns: authorized_keys
+    recurse: true
+    hidden: true
+    file_type: file
+    size: 1
+  register: ssh_hardening_keys
+  when: not ssh_hardening_password_authentication and not ssh_hardening_skip_key_check
+
+- name: Refuse to disable passwords without any authorized key
+  ansible.builtin.assert:
+    that: ssh_hardening_keys.files | length > 0
+    fail_msg: >-
+      No authorized_keys file found. Disabling password login would lock you out; add a key
+      first or set ssh_hardening_skip_key_check to true.
+    quiet: true
+  when: not ssh_hardening_password_authentication and not ssh_hardening_skip_key_check
+
+# sshd -t runs on the candidate file before it replaces the live one.
+- name: Install the hardening drop-in
+  ansible.builtin.template:
+    src: hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd
