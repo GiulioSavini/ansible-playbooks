@@ -3,6 +3,10 @@
 - name: Install the Zabbix repository package
   ansible.builtin.apt:
     deb: "{{ zabbix_agent2_repo_base }}/{{ zabbix_agent2_deb }}"
+  register: zabbix_agent2_repo_pkg
+  retries: 3
+  delay: 10
+  until: zabbix_agent2_repo_pkg is succeeded
   vars:
     zabbix_agent2_distro: "{{ ansible_facts['distribution'] | lower }}"
     zabbix_agent2_release: >-
