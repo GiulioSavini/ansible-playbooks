@@ -25,20 +25,13 @@
 - name: Install the Zabbix repository package
   ansible.builtin.apt:
     deb: "{{ zabbix_agent2_repo_pkg.dest }}"
-  register: zabbix_agent2_repo_deb
-
-# A fresh repo file is invisible until the cache is refreshed, even if it was refreshed minutes ago.
-- name: Refresh the package cache after adding the repository
-  ansible.builtin.apt:
-    update_cache: true
-  when: zabbix_agent2_repo_deb is changed
 
 - name: Install zabbix-agent2
   ansible.builtin.apt:
     name: "{{ ['zabbix-agent2'] + zabbix_agent2_extra_packages }}"
     state: present
+    # No cache_valid_time: the repository was just added, a recent cache would not list it.
     update_cache: true
-    cache_valid_time: 3600
   register: zabbix_agent2_install
   retries: 5
   delay: 20
